@@ -1,7 +1,7 @@
-import React, { useState, useMemo } from 'react';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
-import { SessionData, AttentionSample } from '../types';
-import { X, Pin, PinOff, Calendar, Clock, Activity, TrendingUp } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Activity, BarChart3, CheckCircle2, Clock, Pin, PinOff, X } from 'lucide-react';
+import { AttentionSample, SessionData } from '../types';
 
 interface StatsProps {
   history: SessionData[];
@@ -14,226 +14,348 @@ interface StatsProps {
 
 type TimeRange = 'week' | 'day' | 'hour';
 
-export const Stats: React.FC<StatsProps> = ({ history, attentionHistory = [], onClose, isPinned = false, onTogglePin, className = '' }) => {
-  const [range, setRange] = useState<TimeRange>('hour');
+const dayFormatter = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
-  const data = useMemo(() => {
-    const now = Date.now();
-    
-    if (range === 'hour') {
-        // --- 1H View: Minute-by-Minute Attention Score ---
-        // Filter last 60 minutes
+export const Stats: React.FC<StatsProps> = React.memo(
+  ({ history, attentionHistory = [], onClose, isPinned = false, onTogglePin, className = '' }) => {
+    const [range, setRange] = useState<TimeRange>('hour');
+
+    const data = useMemo<Array<{ label: string; value: number; metric: 'Score' | 'Mins' }>>(() => {
+      const now = Date.now();
+
+      if (range === 'hour') {
         const oneHourAgo = now - 60 * 60 * 1000;
-        const relevantSamples = attentionHistory.filter(s => s.timestamp >= oneHourAgo);
-        
-        // Group by minute (though samples are already per minute roughly)
-        // We'll fill gaps to ensure the graph looks like a timeline
-        const map: Record<string, number> = {};
-        for (let i = 59; i >= 0; i--) {
-            const d = new Date(now - i * 60 * 1000);
-            const label = `${d.getHours()}:${d.getMinutes().toString().padStart(2, '0')}`;
-            map[label] = 0; // Default to 0 (Missing data is treated as lack of focus/data)
-        }
-        
-        relevantSamples.forEach(s => {
-            const d = new Date(s.timestamp);
-            const label = `${d.getHours()}:${d.getMinutes().toString().padStart(2, '0')}`;
-            if (map[label] !== undefined) map[label] = s.score;
-        });
-        
-        return Object.entries(map).map(([label, score]) => ({
-            label,
-            value: score,
-            metric: 'Score'
-        }));
+        const relevantSamples = attentionHistory.filter((s) => s.timestamp >= oneHourAgo);
 
-    } else if (range === 'week') {
-      const filtered = history.filter(s => s.type === 'FOCUS' && s.completed);
-      const map: Record<string, number> = {};
-      for (let i = 6; i >= 0; i--) {
-        const d = new Date(now - i * 24 * 60 * 60 * 1000);
-        map[d.toLocaleDateString()] = 0;
+        const buckets = new Map<string, { total: number; count: number }>();
+        for (let i = 59; i >= 0; i--) {
+          const d = new Date(now - i * 60 * 1000);
+          const label = `${d.getHours()}:${d.getMinutes().toString().padStart(2, '0')}`;
+          buckets.set(label, { total: 0, count: 0 });
+        }
+
+        for (const s of relevantSamples) {
+          const d = new Date(s.timestamp);
+          const label = `${d.getHours()}:${d.getMinutes().toString().padStart(2, '0')}`;
+          const entry = buckets.get(label);
+          if (entry) {
+            entry.total += s.score;
+            entry.count += 1;
+          }
+        }
+
+        return Array.from(buckets.entries()).map(([label, { total, count }]) => ({
+          label,
+          value: count > 0 ? Math.round(total / count) : 0,
+          metric: 'Score' as const,
+        }));
       }
 
-      filtered.forEach(s => {
-        const d = new Date(s.timestamp).toLocaleDateString();
-        if (map[d] !== undefined) map[d] += s.duration / 60;
-      });
+      const completedFocus = history.filter((s) => s.type === 'FOCUS' && s.completed);
 
-      return Object.entries(map).map(([date, minutes]) => ({
-        label: date.split('/').slice(0, 2).join('/'),
-        value: Math.round(minutes),
-        metric: 'Mins'
-      }));
-    } else {
+      if (range === 'week') {
+        const buckets = new Map<string, { label: string; minutes: number }>();
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date(now - i * 24 * 60 * 60 * 1000);
+          const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+          buckets.set(key, { label: dayFormatter.format(d), minutes: 0 });
+        }
+
+        for (const s of completedFocus) {
+          const d = new Date(s.timestamp);
+          const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+          const entry = buckets.get(key);
+          if (entry) entry.minutes += s.duration / 60;
+        }
+
+        return Array.from(buckets.values()).map(({ label, minutes }) => ({
+          label,
+          value: Math.round(minutes),
+          metric: 'Mins' as const,
+        }));
+      }
+
       // Last 24 Hours
-      const filtered = history.filter(s => s.type === 'FOCUS' && s.completed);
-      const map: Record<string, number> = {};
+      const buckets = new Map<string, number>();
       for (let i = 23; i >= 0; i--) {
         const d = new Date(now - i * 60 * 60 * 1000);
-        const hour = d.getHours();
-        const label = `${hour}:00`;
-        map[label] = 0;
+        buckets.set(`${d.getHours()}:00`, 0);
       }
-      
-      filtered.forEach(s => {
-        if (now - s.timestamp < 24 * 60 * 60 * 1000) {
-            const d = new Date(s.timestamp);
-            const label = `${d.getHours()}:00`;
-            if (map[label] !== undefined) map[label] += s.duration / 60;
-        }
-      });
 
-      return Object.entries(map).map(([label, minutes]) => ({
+      const dayAgo = now - 24 * 60 * 60 * 1000;
+      for (const s of completedFocus) {
+        if (s.timestamp >= dayAgo) {
+          const d = new Date(s.timestamp);
+          const label = `${d.getHours()}:00`;
+          const prev = buckets.get(label);
+          if (prev !== undefined) buckets.set(label, prev + s.duration / 60);
+        }
+      }
+
+      return Array.from(buckets.entries()).map(([label, minutes]) => ({
         label,
         value: Math.round(minutes),
-        metric: 'Mins'
+        metric: 'Mins' as const,
       }));
-    }
-  }, [history, attentionHistory, range]);
+    }, [history, attentionHistory, range]);
 
-  const totalTime = useMemo(() => 
-    Math.round(history.reduce((acc, s) => s.type === 'FOCUS' && s.completed ? acc + s.duration : acc, 0) / 60), 
-  [history]);
+    const totalTime = useMemo(
+      () =>
+        Math.round(
+          history.reduce((acc, s) => (s.type === 'FOCUS' && s.completed ? acc + s.duration : acc), 0) / 60
+        ),
+      [history]
+    );
 
-  // Color helper for 1H view
-  const getBarColor = (val: number) => {
-      if (range !== 'hour') return '#ff0000'; // Default red for time
-      if (val >= 80) return '#22c55e'; // Green
-      if (val >= 50) return '#eab308'; // Yellow
-      return '#ef4444'; // Red
-  };
+    const completedSessions = useMemo(
+      () => history.filter((s) => s.type === 'FOCUS' && s.completed).length,
+      [history]
+    );
 
-  // View Variants
-  if (isPinned) {
-    return (
-      <div className={`bg-black/40 backdrop-blur-sm border border-gray-800 rounded p-4 w-80 shadow-xl transition-all hover:bg-black/60 ${className}`}>
-        <div className="flex justify-between items-center mb-2">
-            <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-2">
-                <Activity size={12} /> Live Integrity
+    const avgIntegrityLastHour = useMemo(() => {
+      const cutoff = Date.now() - 60 * 60 * 1000;
+      const recent = attentionHistory.filter((s) => s.timestamp >= cutoff);
+      if (recent.length === 0) return null;
+      return Math.round(recent.reduce((sum, s) => sum + s.score, 0) / recent.length);
+    }, [attentionHistory]);
+
+    const getBarColor = (val: number) => {
+      if (range !== 'hour') return 'var(--color-accent)';
+      if (val >= 80) return '#10b981';
+      if (val >= 50) return '#f59e0b';
+      return '#ef4444';
+    };
+
+    if (isPinned) {
+      return (
+        <div
+          className={`glass-panel rounded-2xl p-4 w-72 shadow-xl shadow-black/30 transition-all ${className}`}
+        >
+          <div className="flex justify-between items-center mb-3">
+            <h3 className="text-[11px] font-semibold text-main/70 uppercase tracking-wider flex items-center gap-1.5">
+              <Activity size={13} className="text-danger-red" /> Live Telemetry
             </h3>
-            <div className="flex gap-1">
-                 <button onClick={() => setRange('hour')} className={`text-[10px] uppercase px-1 py-0.5 rounded ${range === 'hour' ? 'bg-red-900 text-white' : 'bg-gray-800 text-gray-400'}`}>1H</button>
-                 <button onClick={() => setRange('day')} className={`text-[10px] uppercase px-1 py-0.5 rounded ${range === 'day' ? 'bg-red-900 text-white' : 'bg-gray-800 text-gray-400'}`}>24H</button>
-                {onTogglePin && (
-                    <button onClick={onTogglePin} className="text-gray-500 hover:text-red-500 ml-1">
-                        <PinOff size={12} />
-                    </button>
-                )}
+            <div className="flex gap-1 items-center">
+              <button
+                onClick={() => setRange('hour')}
+                className={`text-[10px] font-semibold px-2 py-0.5 rounded-lg transition-colors cursor-pointer ${
+                  range === 'hour'
+                    ? 'bg-danger-red text-on-accent'
+                    : 'bg-surface-2 text-main/55 hover:text-main'
+                }`}
+              >
+                1H
+              </button>
+              <button
+                onClick={() => setRange('day')}
+                className={`text-[10px] font-semibold px-2 py-0.5 rounded-lg transition-colors cursor-pointer ${
+                  range === 'day'
+                    ? 'bg-danger-red text-on-accent'
+                    : 'bg-surface-2 text-main/55 hover:text-main'
+                }`}
+              >
+                24H
+              </button>
+              {onTogglePin && (
+                <button
+                  onClick={onTogglePin}
+                  className="text-main/45 hover:text-danger-red ml-1 p-1 rounded-lg hover:bg-surface-2 transition-colors cursor-pointer"
+                  aria-label="Unpin stats widget"
+                  title="Unpin"
+                >
+                  <PinOff size={12} />
+                </button>
+              )}
             </div>
-        </div>
-        <div className="h-32 w-full">
+          </div>
+
+          <div className="h-28 w-full">
             <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data}>
-                    <Tooltip 
-                        contentStyle={{ backgroundColor: '#000', border: '1px solid #333', fontSize: '10px' }}
-                        itemStyle={{ color: '#fff' }}
-                        cursor={{fill: 'rgba(255, 255, 255, 0.05)'}}
-                    />
-                    <Bar dataKey="value" radius={[2, 2, 0, 0]} barSize={range === 'day' ? 6 : range === 'hour' ? 3 : 12}>
-                        {data.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={getBarColor(entry.value)} />
-                        ))}
-                    </Bar>
-                    <XAxis dataKey="label" hide />
-                    {range === 'hour' && <YAxis domain={[0, 100]} hide />}
-                </BarChart>
+              <BarChart data={data}>
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: 'var(--color-dim)',
+                    border: '1px solid var(--border-strong)',
+                    borderRadius: '10px',
+                    fontSize: '11px',
+                    color: 'var(--color-text)',
+                  }}
+                  itemStyle={{ color: 'var(--color-text)' }}
+                  cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }}
+                />
+                <Bar
+                  dataKey="value"
+                  isAnimationActive={false}
+                  radius={[3, 3, 0, 0]}
+                  barSize={range === 'day' ? 6 : range === 'hour' ? 3 : 12}
+                >
+                  {data.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={getBarColor(entry.value)} />
+                  ))}
+                </Bar>
+                <XAxis dataKey="label" hide />
+                {range === 'hour' && <YAxis domain={[0, 100]} hide />}
+              </BarChart>
             </ResponsiveContainer>
+          </div>
+
+          <div className="flex justify-between mt-2.5 text-[10px] text-main/45 font-mono uppercase tracking-wider">
+            <span>{range === 'hour' ? 'Avg Integrity' : 'Focus Time'}</span>
+            <span>{range === 'hour' ? 'Last 60m' : range === 'day' ? 'Last 24h' : 'Last 7d'}</span>
+          </div>
         </div>
-        <div className="flex justify-between mt-2 text-[10px] text-gray-500 font-mono">
-            <span>{range === 'hour' ? 'AVG INTEGRITY' : 'TOTAL TIME'}</span>
-            <span>{range === 'hour' ? 'LAST 60 MINS' : range === 'day' ? 'LAST 24 HOURS' : 'LAST 7 DAYS'}</span>
+      );
+    }
+
+    return (
+      <div
+        className="fixed inset-0 bg-black/70 backdrop-blur-md z-[60] flex flex-col items-center justify-center p-4 sm:p-6 animate-fade-in"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Performance Record"
+        onClick={(e) => {
+          if (e.target === e.currentTarget && onClose) onClose();
+        }}
+      >
+        <div className="w-full max-w-4xl glass-panel rounded-3xl p-6 sm:p-8 shadow-2xl shadow-black/50 relative animate-scale-in">
+          {/* Header */}
+          <div className="flex flex-wrap justify-between items-center gap-4 mb-6 pb-4 border-b border-border-subtle">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-danger-red/15 border border-danger-red/30 text-danger-red flex items-center justify-center">
+                <BarChart3 size={20} />
+              </div>
+              <div>
+                <h2 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-main">
+                  Performance Record
+                </h2>
+                <p className="text-xs text-main/50">Focus sessions and real-time attention telemetry</p>
+              </div>
+            </div>
+
+            <div className="flex gap-2 items-center">
+              {onTogglePin && (
+                <button
+                  onClick={onTogglePin}
+                  className="h-9 px-3.5 rounded-xl bg-surface-2 hover:bg-border-strong border border-border-subtle text-main/80 hover:text-main text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <Pin size={13} /> Pin Widget
+                </button>
+              )}
+              <button
+                onClick={onClose}
+                className="h-9 w-9 rounded-xl hover:bg-surface-2 text-main/55 hover:text-main flex items-center justify-center transition-colors cursor-pointer"
+                aria-label="Close stats"
+              >
+                <X size={19} />
+              </button>
+            </div>
+          </div>
+
+          {/* Range Switcher */}
+          <div className="flex justify-end mb-5">
+            <div className="inline-flex p-1 rounded-xl bg-void-black/60 border border-border-subtle gap-1">
+              {(
+                [
+                  { id: 'hour', label: 'Last Hour' },
+                  { id: 'day', label: '24 Hours' },
+                  { id: 'week', label: '7 Days' },
+                ] as const
+              ).map(({ id, label }) => (
+                <button
+                  key={id}
+                  onClick={() => setRange(id)}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    range === id
+                      ? 'bg-danger-red text-on-accent shadow-sm'
+                      : 'text-main/55 hover:text-main'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Chart Container */}
+          <div className="h-72 sm:h-80 w-full mb-6 bg-void-black/50 rounded-2xl p-4 border border-border-subtle">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data} margin={{ top: 12, right: 16, left: 0, bottom: 4 }}>
+                <XAxis
+                  dataKey="label"
+                  stroke="var(--border-strong)"
+                  tick={{ fill: 'currentColor', opacity: 0.5, fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                  interval={range === 'day' ? 2 : range === 'hour' ? 5 : 0}
+                />
+                <YAxis
+                  stroke="var(--border-strong)"
+                  tick={{ fill: 'currentColor', opacity: 0.5, fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                  unit={range === 'hour' ? '%' : 'm'}
+                  domain={range === 'hour' ? [0, 100] : ['auto', 'auto']}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: 'var(--color-dim)',
+                    border: '1px solid var(--border-strong)',
+                    borderRadius: '12px',
+                    fontSize: '12px',
+                    color: 'var(--color-text)',
+                  }}
+                  itemStyle={{ color: 'var(--color-text)' }}
+                  cursor={{ fill: 'rgba(255, 255, 255, 0.04)' }}
+                  formatter={(value: number | string | undefined) => [
+                    `${value ?? 0} ${range === 'hour' ? '%' : 'mins'}`,
+                    range === 'hour' ? 'Integrity' : 'Focus Time',
+                  ]}
+                />
+                <Bar dataKey="value" radius={[6, 6, 0, 0]} barSize={range === 'hour' ? 6 : undefined}>
+                  {data.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={getBarColor(entry.value)} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+          {/* KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <StatBox
+              icon={<Clock size={16} className="text-danger-red" />}
+              label="Total Focus Time"
+              value={`${totalTime}m`}
+            />
+            <StatBox
+              icon={<CheckCircle2 size={16} className="text-emerald-400" />}
+              label="Sessions Completed"
+              value={completedSessions.toString()}
+            />
+            <StatBox
+              icon={<Activity size={16} className="text-sky-400" />}
+              label="Avg Integrity (1h)"
+              value={avgIntegrityLastHour !== null ? `${avgIntegrityLastHour}%` : '—'}
+            />
+          </div>
         </div>
       </div>
     );
   }
+);
 
-  // Modal View
-  return (
-    <div className="absolute inset-0 bg-void-black/95 z-[60] flex flex-col items-center justify-center p-8 backdrop-blur-md">
-      <div className="w-full max-w-4xl bg-dim-gray border border-gray-700 p-6 rounded-lg shadow-2xl relative">
-        {/* Header */}
-        <div className="flex justify-between items-center mb-6 border-b border-gray-800 pb-4">
-          <h2 className="text-2xl font-bold text-white uppercase tracking-wider flex items-center gap-2">
-            <TrendingUp size={24} className="text-danger-red" /> Performance Record
-          </h2>
-          <div className="flex gap-4 items-center">
-            {onTogglePin && (
-                <button onClick={onTogglePin} className="flex items-center gap-2 text-gray-400 hover:text-white uppercase text-xs tracking-widest border border-gray-700 px-3 py-2 rounded hover:border-gray-500 transition-colors">
-                    <Pin size={14} /> Pin to Dashboard
-                </button>
-            )}
-            <button onClick={onClose} className="text-gray-400 hover:text-white uppercase"><X size={24} /></button>
-          </div>
-        </div>
-
-        {/* Controls */}
-        <div className="flex gap-2 mb-6 justify-end">
-            <button 
-                onClick={() => setRange('hour')}
-                className={`px-4 py-2 rounded text-sm font-bold uppercase ${range === 'hour' ? 'bg-danger-red text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}
-            >
-                Last Hour (Integrity)
-            </button>
-            <button 
-                onClick={() => setRange('day')}
-                className={`px-4 py-2 rounded text-sm font-bold uppercase ${range === 'day' ? 'bg-danger-red text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}
-            >
-                Last 24 Hours
-            </button>
-            <button 
-                onClick={() => setRange('week')}
-                className={`px-4 py-2 rounded text-sm font-bold uppercase ${range === 'week' ? 'bg-danger-red text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}
-            >
-                Last 7 Days
-            </button>
-        </div>
-
-        {/* Main Graph */}
-        <div className="h-80 w-full mb-8 bg-black/20 rounded p-4 border border-gray-800/50">
-            <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
-                <XAxis 
-                    dataKey="label" 
-                    stroke="#666" 
-                    fontSize={12} 
-                    tickLine={false} 
-                    axisLine={false} 
-                    interval={range === 'day' ? 2 : range === 'hour' ? 4 : 0} 
-                />
-                <YAxis stroke="#666" fontSize={12} tickLine={false} axisLine={false} unit={range === 'hour' ? '' : 'm'} domain={range === 'hour' ? [0, 100] : ['auto', 'auto']} />
-                <Tooltip 
-                    contentStyle={{ backgroundColor: '#000', border: '1px solid #333' }}
-                    itemStyle={{ color: '#fff' }}
-                    cursor={{fill: 'rgba(255, 255, 255, 0.05)'}}
-                    formatter={(value: number, name: string, props: any) => [
-                        `${value} ${props.payload.metric === 'Score' ? '%' : 'mins'}`, 
-                        props.payload.metric === 'Score' ? 'Integrity' : 'Focus Time'
-                    ]}
-                />
-                <Bar dataKey="value" radius={[4, 4, 0, 0]} barSize={range === 'hour' ? 6 : undefined}>
-                   {data.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={getBarColor(entry.value)} />
-                    ))}
-                </Bar>
-            </BarChart>
-            </ResponsiveContainer>
-        </div>
-
-        {/* Footer Stats */}
-        <div className="grid grid-cols-3 gap-4">
-            <StatBox label="Total Focus Time" value={`${totalTime} mins`} />
-            <StatBox label="Sessions Completed" value={history.filter(s => s.type === 'FOCUS' && s.completed).length.toString()} />
-            <StatBox label="Avg Integrity (Last 1h)" value={`${Math.round(attentionHistory.slice(-60).reduce((a,b)=>a+b.score,0)/(attentionHistory.slice(-60).length||1))}%`} />
-        </div>
-      </div>
+const StatBox: React.FC<{ icon: React.ReactNode; label: string; value: string }> = ({
+  icon,
+  label,
+  value,
+}) => (
+  <div className="bg-void-black/50 p-4 rounded-2xl border border-border-subtle flex items-center gap-3.5">
+    <div className="w-10 h-10 rounded-xl bg-surface-2 border border-border-subtle flex items-center justify-center shrink-0">
+      {icon}
     </div>
-  );
-};
-
-const StatBox: React.FC<{ label: string, value: string }> = ({ label, value }) => (
-    <div className="bg-void-black p-4 rounded border border-gray-800">
-        <p className="text-gray-500 text-xs uppercase mb-1">{label}</p>
-        <p className="text-2xl font-mono text-white">{value}</p>
+    <div>
+      <p className="text-main/50 text-xs font-medium">{label}</p>
+      <p className="text-2xl font-mono font-bold text-main tabular-nums">{value}</p>
     </div>
+  </div>
 );

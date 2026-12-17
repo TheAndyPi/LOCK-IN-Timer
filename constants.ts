@@ -10,14 +10,27 @@ export const DEFAULT_CONFIG: SessionConfig = {
   customPunishmentPrompt: 'Make me do 10 pushups.',
   enableInsults: true,
   enableTabPunishment: true,
+  enableCameraMonitoring: true,
+  powerMode: 'ECO',
   maxPauses: 3,
   pauseDuration: 5,
   modeStyle: 'HAPPY',
+  sirenVolume: 65,
 };
 
-export const ATTENTION_CHECK_INTERVAL_MS = 1000; // Check vision every second locally
-export const INSULT_REFRESH_INTERVAL_MS = 60000; // New trauma every minute
-export const ALLOWED_DISTRACTION_TIME_MS = 10000; // 10 Seconds buffer before alarm
+export const MONITORING_CADENCE = {
+  ECO: {
+    faceIntervalMs: 2500, // 2.5s between face checks
+    phoneEveryNTicks: 3,  // Phone check every ~7.5s
+  },
+  STANDARD: {
+    faceIntervalMs: 1500, // 1.5s between face checks
+    phoneEveryNTicks: 3,  // Phone check every ~4.5s
+  },
+} as const;
+
+export const MAX_ATTENTION_HISTORY = 1440; // ~24 hours of per-minute samples
+export const MAX_SESSION_HISTORY = 500;
 
 export const STATIC_INSULTS = [
   "You call that studying? My grandmother focuses better than you.",
@@ -26,7 +39,7 @@ export const STATIC_INSULTS = [
   "Pathetic attention span detected. Lock in.",
   "Stop dreaming, start doing. You are behind.",
   "Is this the best you can do? Mediocrity is a disease.",
-  "Every second you waste is a victory for your enemies."
+  "Every second you waste is a victory for your enemies.",
 ];
 
 export const STATIC_ENCOURAGEMENTS = [
@@ -36,40 +49,54 @@ export const STATIC_ENCOURAGEMENTS = [
   "Focus on the progress, not perfection.",
   "Take a deep breath, you've got this.",
   "Your future self will thank you for this effort.",
-  "Believe in yourself and your abilities."
+  "Believe in yourself and your abilities.",
+];
+
+export const STATIC_PUNISHMENTS = [
+  'Salute the camera for 30 seconds.',
+  'Facepalm and hold for a photo.',
+  'Sit completely upright with both hands on your head.',
+  'Give a stern disappointed thumbs-down to the camera.',
+];
+
+export const STATIC_ACTIVITIES = [
+  'Smile at the camera and take a deep breath.',
+  'Give a thumbs-up and stretch your shoulders.',
+  'Take a sip of water and reset your posture.',
+  'Stretch both arms overhead for 15 seconds.',
 ];
 
 export const THEME_PRESETS: Record<string, ThemeConfig> = {
   VOID: {
     id: 'void',
-    name: 'VOID (Default)',
-    colors: { accent: '#ff0000', bg: '#0a0a0a', dim: '#1a1a1a', text: '#ffffff' },
-    font: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace'
+    name: 'Obsidian',
+    colors: { accent: '#ff2e4c', bg: '#09090b', dim: '#141418', text: '#f4f4f6' },
+    font: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
   },
   MATRIX: {
     id: 'matrix',
-    name: 'MATRIX',
-    colors: { accent: '#00ff41', bg: '#000000', dim: '#0a1a0a', text: '#e0ffe0' },
-    font: 'Courier, "Courier New", monospace'
+    name: 'Emerald Terminal',
+    colors: { accent: '#10b981', bg: '#040a07', dim: '#0c1912', text: '#ecfdf5' },
+    font: '"JetBrains Mono", ui-monospace, monospace',
   },
   CYBER: {
     id: 'cyber',
-    name: 'CYBER',
-    colors: { accent: '#00e1ff', bg: '#050510', dim: '#0f0f20', text: '#e0f7ff' },
-    font: 'Orbitron, sans-serif'
+    name: 'Cobalt Pulse',
+    colors: { accent: '#38bdf8', bg: '#060913', dim: '#0f1629', text: '#f0f9ff' },
+    font: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
   },
   RETRO: {
     id: 'retro',
-    name: 'RETRO',
-    colors: { accent: '#ff9000', bg: '#1a1000', dim: '#2a1a05', text: '#ffdab9' },
-    font: '"Times New Roman", Times, serif'
+    name: 'Amber Studio',
+    colors: { accent: '#f59e0b', bg: '#110d08', dim: '#1e160d', text: '#fef3c7' },
+    font: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
   },
   LIGHT: {
     id: 'light',
-    name: 'PSYCHOPATH (Light)',
-    colors: { accent: '#ff0000', bg: '#ffffff', dim: '#f0f0f0', text: '#000000' },
-    font: 'Arial, sans-serif'
-  }
+    name: 'Paper (Light)',
+    colors: { accent: '#e11d48', bg: '#f8fafc', dim: '#ffffff', text: '#0f172a' },
+    font: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
+  },
 };
 
 export const SYSTEM_INSTRUCTION_INSULT = `

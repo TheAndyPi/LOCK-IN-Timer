@@ -6,7 +6,6 @@ export enum AppMode {
   BREAK_LONG = 'BREAK_LONG',
   VERIFY_TASK = 'VERIFY_TASK',
   PUNISHMENT = 'PUNISHMENT',
-  SETTINGS = 'SETTINGS',
 }
 
 export interface UserProfile {
@@ -14,9 +13,13 @@ export interface UserProfile {
   major: string;
   weakness: string;
   ambition: string;
-  enemy: string; // The "ex" or rival
-  additionalInfo: string; // Paste dump for extra context
+  enemy: string;
+  additionalInfo: string;
 }
+
+export type PunishmentStyle = 'PUBLIC' | 'PRIVATE' | 'SOCIAL' | 'CUSTOM';
+export type ModeStyle = 'HAPPY' | 'EVIL';
+export type PowerMode = 'ECO' | 'STANDARD';
 
 export interface SessionConfig {
   focusDuration: number; // minutes
@@ -24,14 +27,16 @@ export interface SessionConfig {
   longBreakDuration: number; // minutes
   sessionsBeforeLongBreak: number;
   enableGemini: boolean;
-  punishmentStyle: 'PUBLIC' | 'PRIVATE' | 'SOCIAL' | 'CUSTOM';
+  punishmentStyle: PunishmentStyle;
   customPunishmentPrompt?: string;
-  // New Settings
   enableInsults: boolean;
   enableTabPunishment: boolean;
+  enableCameraMonitoring: boolean;
+  powerMode: PowerMode;
   maxPauses: number;
   pauseDuration: number; // minutes
-  modeStyle: 'HAPPY' | 'EVIL';
+  modeStyle: ModeStyle;
+  sirenVolume: number; // 0-100 percentage
 }
 
 export interface SessionState {
@@ -81,4 +86,11 @@ export interface ThemeConfig {
     text: string;
   };
   font: string;
+}
+
+export interface ToastMessage {
+  id: number;
+  key?: string;
+  text: string;
+  tone: 'info' | 'success' | 'error';
 }

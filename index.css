@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+@theme {
+  --color-danger-red: var(--color-accent);
+  --color-void-black: var(--color-bg);
+  --color-dim-gray: var(--color-dim);
+  --color-text-main: var(--color-text);
+  --color-main: var(--color-text);
+  --color-on-accent: var(--color-accent-text);
+
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+
+  --font-sans: var(--font-main), "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Bricolage Grotesque", var(--font-main), sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --animate-pulse-fast: pulse 0.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-strobe: strobe 0.15s steps(2, start) infinite;
+  --animate-flash-panic: flash-panic 0.5s ease-in-out infinite;
+  --animate-fade-in: fade-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-scale-in: scale-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+
+  @keyframes strobe {
+    0% {
+      background-color: var(--color-accent);
+    }
+    100% {
+      background-color: #ffffff;
+    }
+  }
+
+  @keyframes flash-panic {
+    0%, 100% {
+      background-color: var(--color-accent);
+      opacity: 0.72;
+    }
+    50% {
+      background-color: var(--color-bg);
+      opacity: 0.92;
+    }
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes scale-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+}
+
+:root {
+  --color-accent: #ff2e4c;
+  --color-bg: #09090b;
+  --color-dim: #141418;
+  --color-text: #f4f4f6;
+  --color-accent-text: #ffffff;
+  --font-main: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Theme-adaptive derived surfaces & borders */
+  --surface-1: color-mix(in srgb, var(--color-dim) 86%, var(--color-bg));
+  --surface-2: color-mix(in srgb, var(--color-text) 6%, var(--color-dim));
+  --surface-glass: color-mix(in srgb, var(--color-dim) 74%, transparent);
+  --border-subtle: color-mix(in srgb, var(--color-text) 10%, transparent);
+  --border-strong: color-mix(in srgb, var(--color-text) 18%, transparent);
+  --accent-soft: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  --accent-glow: color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-main);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Subtle architectural dot grid texture */
+.bg-grid-pattern {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--color-text) 9%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 28px 28px;
+}
+
+/* Glass panel utility */
+.glass-panel {
+  background-color: var(--surface-glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--color-text) 32%, transparent);
+}
